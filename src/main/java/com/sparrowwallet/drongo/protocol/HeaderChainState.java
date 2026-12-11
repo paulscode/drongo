@@ -157,10 +157,10 @@ public class HeaderChainState {
      * at the activation height leaves about four million times easier than the SHA256d chain's: a chain of them is cheap to
      * mine with ordinary hardware, and would be accepted. Without the second, a server that passed the connect check by
      * serving the right header at that height could still sync a different chain past it, since nothing tied the stored
-     * header there to the pin. Networks this build has no fork height for keep no format rule, as regtest activates
-     * wherever its node says.
+     * header there to the pin. Testnet3 and signet never activate BLAKE2b, so a v2 header there is refused, as Knots refuses
+     * it. Regtest keeps no format rule, as it activates wherever its node says.
      */
-    static void requireExpectedVersion(BlockHeader header, int height) throws VerificationException {
+    public static void requireExpectedVersion(BlockHeader header, int height) throws VerificationException {
         Network network = Network.get();
         int activation = Blake2bDeployment.activationHeight(network);
         if(activation == Integer.MAX_VALUE) {
@@ -189,7 +189,7 @@ public class HeaderChainState {
      * height ({@code bad-header-height}, {@code ContextualCheckBlockHeaderVolatile}), and the top two flag bits are reserved
      * for future hardforks ({@code bad-flags-highbits}, {@code CheckBlockHeader}). Both apply on every network, regtest included.
      */
-    static void requireValidV2Fields(BlockHeader header, int height) throws VerificationException {
+    public static void requireValidV2Fields(BlockHeader header, int height) throws VerificationException {
         if(!header.isV2()) {
             return;
         }
