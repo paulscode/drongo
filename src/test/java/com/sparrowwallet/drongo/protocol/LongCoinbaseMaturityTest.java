@@ -158,13 +158,20 @@ public class LongCoinbaseMaturityTest {
         assertFalse(LongCoinbaseMaturity.isSpendable(Network.MAINNET, coinbaseHeight, coinbaseHeight + BEFORE_ROLLING));
     }
 
-    /** Testnet4 kept its own flat depth, and it is a different one rather than a copy of mainnet's. */
+    /**
+     * Testnet4 holds every coinbase to one flat depth, pinned to Knots v29.5.1.knots20260508: CoinbaseMaturityLongReleaseHeight
+     * 154801 less CoinbaseMaturityLongStartHeight 151406. The 6705 of 29.4.x (to 158111) held testnet4 coins twice as long as
+     * nodes do.
+     */
     @Test
     public void testnet4HasItsOwnSchedule() {
-        for(int coinbaseHeight : new int[]{100000, 151406, 158111, 200000}) {
-            assertEquals(158111 - 151406, LongCoinbaseMaturity.maturityDepth(Network.TESTNET4, coinbaseHeight));
+        for(int coinbaseHeight : new int[]{100000, 151405, 151406, 154801, 158111, 200000}) {
+            assertEquals(3395, LongCoinbaseMaturity.maturityDepth(Network.TESTNET4, coinbaseHeight));
         }
-        assertEquals(151406 + 6705, LongCoinbaseMaturity.spendableFromHeight(Network.TESTNET4, 151406));
+        assertEquals(151406 + 3395, LongCoinbaseMaturity.spendableFromHeight(Network.TESTNET4, 151406));
+        assertTrue(LongCoinbaseMaturity.isSpendable(Network.TESTNET4, 160000, 160000 + 3395 - 1));
+        assertFalse(LongCoinbaseMaturity.isSpendable(Network.TESTNET4, 160000, 160000 + 3395 - 2));
+        assertTrue(LongCoinbaseMaturity.isDeployed(Network.TESTNET4));
     }
 
     /**

@@ -389,6 +389,80 @@ public class HeaderChainStateTest {
         HeaderChainState.requireExpectedVersion(headers.get(8), 1);
     }
 
+    /** Knots' testnet3 and signet never activate BLAKE2b, and refuse a v2 header outright (bad-version-sha256d). */
+    @Test
+    public void testABlake2bHeaderOnANetworkThatNeverForksIsRefused() throws IOException {
+        BlockHeader v2 = activationHeaders().get(8);
+        for(Network network : new Network[]{Network.TESTNET, Network.SIGNET}) {
+            Network.set(network);
+            VerificationException e = Assertions.assertThrows(VerificationException.class, () -> HeaderChainState.requireExpectedVersion(v2, 961640));
+            Assertions.assertTrue(e.getMessage().contains("has no BLAKE2b deployment"), e.getMessage());
+        }
+    }
+
+    /** The real BLAKE2b headers commit to the heights they sit at, and set no reserved flag bit. */
+    @Test
+    public void testTheRealBlake2bHeadersCarryTheirOwnHeights() throws IOException {
+        List<BlockHeader> headers = activationHeaders();
+        Assertions.assertEquals(961640, headers.get(8).getV2().getHeight());
+        Assertions.assertEquals(961641, headers.get(9).getV2().getHeight());
+        Assertions.assertEquals(0, headers.get(9).getV2().getFlags() & BlockHeaderV2.FLAGS_RESERVED_MASK);
+    }
+
+    /**
+     * Knots' bad-header-height: a v2 header commits to its height, and one claiming any other is invalid where it sits. The
+     * rule is checked before proof of work, so the altered header (whose hash no longer meets its target) is refused for it.
+     */
+    @Test
+    public void testABlake2bHeaderGivingTheWrongHeightIsRefused() throws IOException {
+        Network.set(Network.MAINNET);
+        List<BlockHeader> headers = activationHeaders();
+        HeaderChainState chainState = activationAnchor(headers);
+        for(int i = 0; i < 9; i++) {
+            chainState.add(headers.get(i));
+        }
+
+        byte[] raw = headers.get(9).bitcoinSerialize();
+        Utils.uint32ToByteArrayLE(961642, raw, V2_HEIGHT_OFFSET);
+        BlockHeader wrongHeight = new BlockHeader(raw);
+        Assertions.assertEquals(headers.get(9).getPrevBlockHash(), wrongHeight.getPrevBlockHash());
+        VerificationException e = Assertions.assertThrows(VerificationException.class, () -> chainState.add(wrongHeight));
+        Assertions.assertTrue(e.getMessage().contains("gives its height as 961642"), e.getMessage());
+    }
+
+    /** Knots' bad-flags-highbits: either of the top two flag bits makes a v2 header invalid. */
+    @Test
+    public void testABlake2bHeaderSettingAReservedFlagBitIsRefused() throws IOException {
+        Network.set(Network.MAINNET);
+        List<BlockHeader> headers = activationHeaders();
+        for(int bit : new int[]{0x40, 0x80}) {
+            HeaderChainState chainState = activationAnchor(headers);
+            for(int i = 0; i < 9; i++) {
+                chainState.add(headers.get(i));
+            }
+
+            byte[] raw = headers.get(9).bitcoinSerialize();
+            raw[V2_FLAGS_OFFSET] |= (byte)bit;
+            BlockHeader reserved = new BlockHeader(raw);
+            VerificationException e = Assertions.assertThrows(VerificationException.class, () -> chainState.add(reserved));
+            Assertions.assertTrue(e.getMessage().contains("sets reserved flag bits"), e.getMessage());
+        }
+    }
+
+    /** Regtest keeps no format rule, but a v2 header there still has to give its own height. */
+    @Test
+    public void testRegtestStillChecksTheHeightAHeaderGives() throws IOException {
+        Network.set(Network.REGTEST);
+        BlockHeader v2 = activationHeaders().get(8);
+        HeaderChainState.requireValidV2Fields(v2, 961640);
+        Assertions.assertThrows(VerificationException.class, () -> HeaderChainState.requireValidV2Fields(v2, 1));
+    }
+
+    //Offsets into a serialized v2 header: the 80 bytes of a v1 header, then nonce2, nonce3, extranonce[16], time offset,
+    //txcount (2), flags (1), mask clear bits (1), xor key[16], height (4)
+    private static final int V2_FLAGS_OFFSET = 80 + 30;
+    private static final int V2_HEIGHT_OFFSET = 80 + 48;
+
     private static List<BlockHeader> readHeaders(String resource) throws IOException {
         List<BlockHeader> headers = new ArrayList<>();
         for(String line : readLines(resource)) {

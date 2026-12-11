@@ -7,7 +7,7 @@ import com.sparrowwallet.drongo.Network;
  *
  * <p>Mirrors Bitcoin Knots' coinbase maturity schedule, read from {@code src/kernel/chainparams.cpp},
  * {@code src/consensus/params.h}, {@code src/consensus/tx_verify.cpp} and {@code src/validation.cpp} at the released tag
- * {@code v29.4.3.knots20260508}. A wallet that gets this wrong builds a transaction the network will not carry, and it
+ * {@code v29.5.1.knots20260508}. Re-derive it from the source at each Knots release: the constant names mislead. A wallet that gets this wrong builds a transaction the network will not carry, and it
  * fails at broadcast with nothing to explain it. Being wrong in the permissive direction builds transactions the network
  * rejects; being wrong in the strict direction hides coins the owner could have spent.
  *
@@ -17,7 +17,7 @@ import com.sparrowwallet.drongo.Network;
  * to 979920. 29.4.3 replaced it with a rolling rule from {@code CoinbaseMaturityLongStartHeight} = 979919: a reward mined
  * there or later waits {@code CoinbaseMaturityLong} = 180 &times; 144 = 25920 blocks, about six months, until RDTS
  * expires. Rewards mined before 979919 keep the 6480 of the schedule they were mined under
- * ({@code CoinbaseMaturityBeforeRolling}). Testnet4 kept its original flat 6705.
+ * ({@code CoinbaseMaturityBeforeRolling}). Testnet4 holds every coinbase to a flat 3395 (see {@link #maturityDepth}).
  *
  * <h2>Why this is the relay rule and not the consensus one</h2>
  *
@@ -46,16 +46,24 @@ public class LongCoinbaseMaturity {
     /** {@code CoinbaseMaturityBeforeRolling} on mainnet: the 6480 of the first schedule, 979920 - 973440. */
     public static final int MAINNET_DEPTH_BEFORE_ROLLING = 979920 - 973440;
 
+    /** {@code CoinbaseMaturityLong} on testnet4: 154801 - 151406, for every coinbase. */
+    public static final int TESTNET4_DEPTH = 154801 - 151406;
+
     /**
      * The depth a coinbase mined at {@code coinbaseHeight} must reach before an upgraded node will relay a spend of it.
      *
      * <p>Networks without the deployment keep the hundred blocks they had, which is what makes every call below safe on a
-     * chain that never sees this rule. Testnet4 derives its depth as 158111 - 151406.
+     * chain that never sees this rule.
+     *
+     * <p>Testnet4's {@code CoinbaseMaturityLong} is {@code CoinbaseMaturityLongReleaseHeight - CoinbaseMaturityLongStartHeight},
+     * 154801 - 151406 = 3395 (it was 158111 - 151406 = 6705 in 29.4.x). Testnet4 has no historical window, so
+     * {@code CoinbaseMaturityBeforeRolling} falls back to the same figure, and no {@code CoinbaseMaturityLongUntilRdts}, so relay
+     * never ends it: every coinbase, whatever its height, needs 3395.
      */
     public static int maturityDepth(Network network, int coinbaseHeight) {
         return switch(network) {
             case MAINNET -> coinbaseHeight >= MAINNET_ROLLING_START_HEIGHT ? MAINNET_ROLLING_DEPTH : MAINNET_DEPTH_BEFORE_ROLLING;
-            case TESTNET4 -> 6705;
+            case TESTNET4 -> TESTNET4_DEPTH;
             default -> Transaction.COINBASE_MATURITY_THRESHOLD;
         };
     }

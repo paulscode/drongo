@@ -44,6 +44,9 @@ public class BlockHeaderV2 {
     /** Bit 2 of {@code m_flags}: the miner rolls nTime via {@code m_time_offset}. */
     private static final int FLAG_USE_TIME_OFFSET = 0x04;
 
+    /** The top two bits of {@code m_flags}, reserved for future hardforks. A header setting either is invalid. */
+    public static final int FLAGS_RESERVED_MASK = 0xc0;
+
     private final long nonce2;
     private final long nonce3;
     private final byte[] extranonce;    //16
@@ -129,6 +132,11 @@ public class BlockHeaderV2 {
     /** The consensus-committed transaction count. Fixes CVE-2017-12842. */
     public int getTxCount() {
         return txcount;
+    }
+
+    /** {@code m_flags}, all eight bits. */
+    public int getFlags() {
+        return flags;
     }
 
     /** Low two bits of {@code m_flags}: which layout the mining hardware sees. */

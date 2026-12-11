@@ -59,6 +59,7 @@ public class HeaderChainState {
         //Before the target, so a header from the chain that kept SHA256d is named for what it is rather than as a header
         //with the wrong bits
         requireExpectedVersion(header, height + 1);
+        requireValidV2Fields(header, height + 1);
         long requiredBits = getRequiredDifficulty(header);
         if(header.getDifficultyTarget() != requiredBits) {
             throw new VerificationException("Header at height " + (height + 1) + " has difficulty target " + Long.toHexString(header.getDifficultyTarget())
@@ -163,6 +164,11 @@ public class HeaderChainState {
         Network network = Network.get();
         int activation = Blake2bDeployment.activationHeight(network);
         if(activation == Integer.MAX_VALUE) {
+            //Knots refuses a v2 header on a network that never activates BLAKE2b (bad-version-sha256d). Regtest is left alone:
+            //its activation height is a node option (-testactivationheight), so there is nothing here to compare against.
+            if(header.isV2() && network != Network.REGTEST) {
+                throw new VerificationException("Header at height " + height + " is a BLAKE2b header, but " + network.getName() + " has no BLAKE2b deployment");
+            }
             return;
         }
 
@@ -175,6 +181,25 @@ public class HeaderChainState {
         Sha256Hash pinned = Blake2bDeployment.activationBlockHash(network);
         if(height == activation && pinned != null && !pinned.equals(header.getHash())) {
             throw new VerificationException("Header at height " + height + " is not the block this chain mined there: expected " + pinned + ", got " + header.getHash());
+        }
+    }
+
+    /**
+     * The v2 header rules Knots enforces beyond the version, read from v29.5.1.knots20260508: the header commits to its own
+     * height ({@code bad-header-height}, {@code ContextualCheckBlockHeaderVolatile}), and the top two flag bits are reserved
+     * for future hardforks ({@code bad-flags-highbits}, {@code CheckBlockHeader}). Both apply on every network, regtest included.
+     */
+    static void requireValidV2Fields(BlockHeader header, int height) throws VerificationException {
+        if(!header.isV2()) {
+            return;
+        }
+
+        BlockHeaderV2 v2 = header.getV2();
+        if(v2.getHeight() != height) {
+            throw new VerificationException("Header at height " + height + " gives its height as " + v2.getHeight());
+        }
+        if((v2.getFlags() & BlockHeaderV2.FLAGS_RESERVED_MASK) != 0) {
+            throw new VerificationException("Header at height " + height + " sets reserved flag bits (flags 0x" + Integer.toHexString(v2.getFlags()) + ")");
         }
     }
 
