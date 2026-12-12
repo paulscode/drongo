@@ -1078,8 +1078,9 @@ public class PSBTInput {
     public void verifySilentPaymentSigHash() {
         //Compare the base type: the unified opt-in commits to every input and every output, which
         //is the property silent payments require, so it is as acceptable here as SIGHASH_ALL.
-        SigHash localSigHash = (getSigHash() == null ? getDefaultSigHash() : getSigHash()).withoutUnified();
-        if(localSigHash != SigHash.ALL && localSigHash != SigHash.DEFAULT && psbt.hasSilentPaymentOutputs()) {
+        SigHash localSigHash = (getSigHash() == null ? getDefaultSigHash() : getSigHash());
+        SigHash baseSigHash = localSigHash.withoutUnified();
+        if(baseSigHash != SigHash.ALL && baseSigHash != SigHash.DEFAULT && psbt.hasSilentPaymentOutputs()) {
             throw new IllegalStateException("Silent payment outputs require SIGHASH_ALL/DEFAULT signatures. Input at index " + index + " has sighash type: " + localSigHash);
         }
     }
