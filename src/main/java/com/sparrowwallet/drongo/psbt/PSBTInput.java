@@ -1045,10 +1045,14 @@ public class PSBTInput {
             localSigHash = getDefaultSigHash();
         }
 
+        verifySilentPaymentSigHash();
+
         if(getNonWitnessUtxo() != null || getWitnessUtxo() != null) {
             Script signingScript = getSigningScript();
             if(signingScript != null) {
-                if((localSigHash == SigHash.SINGLE || localSigHash == SigHash.ANYONECANPAY_SINGLE) && index >= psbt.getTransaction().getOutputs().size()) {
+                //Compare the base type: an opted-in SIGHASH_SINGLE covers no output here either
+                SigHash baseSigHash = localSigHash.withoutUnified();
+                if((baseSigHash == SigHash.SINGLE || baseSigHash == SigHash.ANYONECANPAY_SINGLE) && index >= psbt.getTransaction().getOutputs().size()) {
                     throw new IllegalStateException("Refusing to sign SIGHASH_SINGLE on input " + index
                             + " with only " + psbt.getTransaction().getOutputs().size() + " output(s) as it would produce a re-broadcastable signature");
                 }
@@ -1069,6 +1073,15 @@ public class PSBTInput {
         }
 
         return false;
+    }
+
+    public void verifySilentPaymentSigHash() {
+        //Compare the base type: the unified opt-in commits to every input and every output, which
+        //is the property silent payments require, so it is as acceptable here as SIGHASH_ALL.
+        SigHash localSigHash = (getSigHash() == null ? getDefaultSigHash() : getSigHash()).withoutUnified();
+        if(localSigHash != SigHash.ALL && localSigHash != SigHash.DEFAULT && psbt.hasSilentPaymentOutputs()) {
+            throw new IllegalStateException("Silent payment outputs require SIGHASH_ALL/DEFAULT signatures. Input at index " + index + " has sighash type: " + localSigHash);
+        }
     }
 
     void verifySigHash() throws PSBTSignatureException {
